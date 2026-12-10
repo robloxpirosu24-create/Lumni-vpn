@@ -1,3 +1,4 @@
+-keep class com.wireguard.** { *; }
 # Resmi WireGuard Go JNI köprüsü ve yapılandırma sınıflarını koru
 -keep class com.wireguard.android.backend.GoBackend { *; }
 -keep class com.wireguard.android.backend.GoBackend$VpnService { *; }

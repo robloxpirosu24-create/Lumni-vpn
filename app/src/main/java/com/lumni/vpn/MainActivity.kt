@@ -1221,6 +1221,21 @@ fun LumniIntraDarkApp(
         }
     }
 
+    LaunchedEffect(showFreeAdDialog) {
+        if (showFreeAdDialog) {
+            while (adSecondsLeft > 0 && showFreeAdDialog) {
+                delay(1000)
+                adSecondsLeft -= 1
+            }
+            if (showFreeAdDialog && adSecondsLeft <= 0) {
+                showFreeAdDialog = false
+                val action = pendingConnectAction
+                pendingConnectAction = null
+                action?.invoke()
+            }
+        }
+    }
+
     if (showFreeAdDialog) {
         AlertDialog(
             onDismissRequest = {
