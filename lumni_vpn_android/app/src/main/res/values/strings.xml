@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Lumni VPN</string>
+    <string name="app_tagline">Işık Hızında Görünmez Korunma</string>
+    <string name="tile_label">Lumni VPN</string>
+    <string name="tile_subtitle_connected">Bağlı · %1$s</string>
+    <string name="tile_subtitle_disconnected">Kapalı</string>
+    <string name="tile_connecting">Bağlanıyor…</string>
+    <string name="secure_storage_warning">Uyarı: Donanım Keystore şifrelemesi başlatılamadı; profiller geçici modda saklanıyor.</string>
+    <string name="notification_channel_vpn">VPN Durumu</string>
+    <string name="notification_title">Lumni VPN — Işık Hızında Görünmez Korunma</string>
+    <string name="notification_text">Tünel etkin</string>
+</resources>

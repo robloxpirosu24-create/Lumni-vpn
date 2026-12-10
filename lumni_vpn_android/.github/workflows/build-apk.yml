@@ -1,0 +1,85 @@
+name: Build Lumni APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          set -euo pipefail
+          KS_PASS="${KEYSTORE_PASS:-lumni12345678}"
+          K_PASS="${KEY_PASS:-lumni12345678}"
+          K_ALIAS="${KEY_ALIAS:-lumni}"
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > lumni-release.jks
+          else
+            keytool -genkeypair -v -keystore lumni-release.jks -alias "$K_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$K_PASS" \
+              -dname "CN=LumniVPN, OU=Mobile, O=Lumni, L=Gaziantep, C=TR"
+          fi
+          {
+            echo "LUMNI_KEYSTORE_PATH=$(pwd)/lumni-release.jks"
+            echo "LUMNI_KEYSTORE_PASS=$KS_PASS"
+            echo "LUMNI_KEY_ALIAS=$K_ALIAS"
+            echo "LUMNI_KEY_PASS=$K_PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Build Signed Release APK & AAB
+        env:
+          LUMNI_BACKEND_URL: ${{ secrets.LUMNI_BACKEND_URL || 'https://can27.77-216-227-10.sslip.io' }}
+          LUMNI_ADMOB_APP_ID: ${{ secrets.LUMNI_ADMOB_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
+          LUMNI_ADMOB_REWARDED_ID: ${{ secrets.LUMNI_ADMOB_REWARDED_ID || 'ca-app-pub-3940256099942544/5224354917' }}
+        run: gradle assembleRelease bundleRelease --no-daemon
+
+      - name: Cleanup Keystore
+        if: always()
+        run: rm -f lumni-release.jks
+
+      - name: Upload Signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumni-VPN-Signed-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumni-VPN-Debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Play Store Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumni-VPN-PlayStore-AAB
+          path: app/build/outputs/bundle/release/app-release.aab
