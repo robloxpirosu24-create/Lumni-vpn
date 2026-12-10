@@ -1,5 +1,8 @@
 package com.lumni.vpn
 
+import javax.net.ssl.HttpsURLConnection
+import java.net.URL
+import org.json.JSONObject
 import com.wireguard.crypto.KeyPair
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
@@ -904,8 +907,12 @@ fun LumniIntraDarkApp(
                                 requestVpnPermissionAndRun {
                                     scope.launch {
                                         statusError = null
+                                        val readyConfig = provisionGuestPeerIfNeeded(prefs, activeConfigText)
+                                        if (readyConfig != activeConfigText) {
+                                            activeConfigText = readyConfig
+                                        }
                                         val res = tunnelManager.connect(
-                                            rawConfig = activeConfigText,
+                                            rawConfig = readyConfig,
                                             gameModeEnabled = gameMode,
                                             targetPackagesCsv = targetApps,
                                             mtu = selectedMtu,
@@ -1458,112 +1465,129 @@ private fun IntraDarkHome(
         label = "wavePhase"
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
         Box(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            if (isConnected) Color(0xFF0F2E1E) else Color(0xFF2A1422),
+                            Color(0xFF1D1D21)
+                        )
+                    )
+                )
+                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val origin = Offset(size.width * 0.92f, size.height * 0.94f)
-                val glowRadius = size.width * 0.95f
-
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
-                        center = origin,
-                        radius = glowRadius
-                    ),
-                    center = origin,
-                    radius = glowRadius
-                )
-
-                listOf(0.14f, 0.30f, 0.48f, 0.68f, 0.90f).forEach { factor ->
-                    drawCircle(
-                        color = accentColor.copy(alpha = 0.18f),
-                        radius = size.width * factor,
-                        center = origin,
-                        style = Stroke(width = 2f)
-                    )
-                }
-
-                val baseY = size.height * 0.93f
-                val endX = size.width * 0.92f
-                val path = Path()
-                val steps = 90
-                for (i in 0..steps) {
-                    val t = i / steps.toFloat()
-                    val x = size.width * 0.05f + t * (endX - size.width * 0.05f)
-                    val yOffset = if (isConnected && t > 0.78f && t < 0.96f) {
-                        val local = (t - 0.78f) / 0.18f
-                        val env = sin(local * Math.PI).toFloat()
-                        val spike = sin(local * 26f + wavePhase) * 140f + sin(local * 45f - wavePhase) * 70f
-                        -spike * env
-                    } else 0f
-                    val y = (baseY + yOffset).coerceIn(size.height * 0.32f, size.height * 0.97f)
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-
-                drawPath(
-                    path = path,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, accentColor.copy(alpha = 0.7f), accentColor)
-                    ),
-                    style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-
-                val circleCenter = Offset(endX, if (isConnected) baseY - 42f else baseY)
-                drawCircle(
-                    color = accentColor,
-                    radius = 12f,
-                    center = circleCenter,
-                    style = Stroke(width = 5f)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Surface(
+                    color = if (isConnected) Color(0xFF14532D) else Color(0xFF3B1828),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
                     Text(
-                        text = if (isConnected) "Açık" else "Kapalı",
-                        color = Color.White,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Text(
-                        text = if (isConnected) "Korunuyor" else "Korunmuyor",
-                        color = accentColor,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = statusError ?: if (isConnected) {
-                            "${if (gameMode) "Seçili uygulamalar" else "Tüm telefon"} ${selectedLocation.city} üzerinden korunuyor."
-                        } else {
-                            "Bağlantın henüz şifreli değil."
-                        },
-                        color = Color(0xFFB8B8C2),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
+                        text = if (isConnected) "VPN AÇIK" else "KORUNMASIZ",
+                        color = if (isConnected) Color(0xFF4ADE80) else Color(0xFFFB7185),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
 
-                Switch(
-                    checked = isConnected,
-                    onCheckedChange = onToggleSwitch,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF536DFE),
-                        checkedTrackColor = Color(0xFF394270),
-                        uncheckedThumbColor = Color(0xFFD1D5DB),
-                        uncheckedTrackColor = Color(0xFF52525B)
-                    )
+                Text(
+                    text = if (isConnected) "Korunuyorsunuz" else "Korunmuyorsunuz",
+                    color = if (isConnected) Color(0xFF22C55E) else Color(0xFFF43F5E),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
                 )
+
+                Text(
+                    text = statusError ?: if (isConnected) {
+                        "${selectedLocation.country} · ${selectedLocation.city} üzerinden şifreli bağlantı aktif."
+                    } else {
+                        "Bağlantınız şifrelenmemiş ve ağ takibine açık."
+                    },
+                    color = Color(0xFFB8B8C2),
+                    fontSize = 13.sp
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF25252D), RoundedCornerShape(16.dp))
+                        .border(1.dp, if (isConnected) Color(0xFF22C55E) else Color(0xFF343440), RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Ücretsiz bağlantı", color = Color(0xFFA1A1AA), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "Sunucu Değiştir →",
+                            color = Color(0xFF38BDF8),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { onOpenServers() }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF1C1C23), RoundedCornerShape(12.dp))
+                            .clickable { onOpenServers() }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(color = Color(0xFF2B2B36), shape = RoundedCornerShape(8.dp)) {
+                                Text(selectedLocation.flag, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                            }
+                            Column {
+                                Text("En hızlı Lumni sunucusu", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${selectedLocation.country} · ${selectedLocation.city} (${dnsProfile.name})", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { onToggleSwitch(!isConnected) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isConnected) Color(0xFFDC2626) else Color(0xFF6D5DF6)
+                        )
+                    ) {
+                        Text(
+                            text = if (isConnected) "Bağlantıyı Kes" else "Bağlan",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (!isConnected) {
+                        Text(
+                            text = "Reklam İzle · 30 sn",
+                            color = Color(0xFFA1A1AA),
+                            fontSize = 11.sp,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        )
+                    }
+                }
             }
         }
 
@@ -2317,3 +2341,45 @@ PersistentKeepalive = 25"""
     prefs.edit().putString("default_wg_config", cfg).apply()
     return cfg
 }
+
+private suspend fun provisionGuestPeerIfNeeded(prefs: SharedPreferences, rawConfig: String): String =
+    withContext(Dispatchers.IO) {
+        val privLine = rawConfig.lines().firstOrNull { it.trim().startsWith("PrivateKey", true) && it.contains("=") }
+            ?: return@withContext rawConfig
+        val privB64 = privLine.substringAfter("=").trim()
+        val pubB64 = runCatching { KeyPair(Key.fromBase64(privB64)).publicKey.toBase64() }.getOrNull()
+            ?: return@withContext rawConfig
+
+        if (prefs.getString("provisioned_pub_key", null) == pubB64) {
+            return@withContext rawConfig
+        }
+
+        val result = runCatching {
+            val conn = (URL("${BuildConfig.BACKEND_URL.trimEnd('/')}/api/guest/provision").openConnection() as HttpsURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 6000
+                readTimeout = 6000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            val payload = JSONObject().put("publicKey", pubB64).toString()
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode in 200..299) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val assignedIp = json.optString("address", "").trim()
+                if (assignedIp.isNotEmpty()) {
+                    val updated = rawConfig.lines().joinToString("\n") { line ->
+                        if (line.trim().startsWith("Address", true) && line.contains("=")) "Address = $assignedIp" else line
+                    }
+                    prefs.edit()
+                        .putString("provisioned_pub_key", pubB64)
+                        .putString("default_wg_config", updated)
+                        .apply()
+                    updated
+                } else rawConfig
+            } else rawConfig
+        }.getOrDefault(rawConfig)
+
+        result
+    }
