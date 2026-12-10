@@ -1,5 +1,8 @@
 package com.lumni.vpn
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.horizontalScroll
+import android.content.Context
 import android.Manifest
 import android.app.Activity
 import android.net.Uri
@@ -1238,19 +1241,13 @@ fun LumniIntraDarkApp(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Ne İçin Kullanılmalı?", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "• Halka açık Wi-Fi ağlarında verilerinizi şifrelemek
-• Çevrimiçi gizlilik ve IP koruması sağlamak
-• Oyun ve günlük trafikte güvenli WireGuard tüneli kurmak
-• Yalnızca yasal ve etik amaçlarla kullanmak",
+                        "• Halka açık Wi-Fi ağlarında verilerinizi şifrelemek\n• Çevrimiçi gizlilik ve IP koruması sağlamak\n• Oyun ve günlük trafikte güvenli WireGuard tüneli kurmak\n• Yalnızca yasal ve etik amaçlarla kullanmak",
                         color = Color(0xFFE4E4E7),
                         fontSize = 12.sp
                     )
                     Text("Temel Özellikler", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "• WireGuard (ChaCha20-256) + Double VPN (Multi-Hop)
-• Kill Switch & Always-On VPN tam tünel koruması
-• DNS Tehdit & Reklam Koruması (AdGuard / Quad9)
-• Oyun Modu (Split Tunneling) ve Dahili Hız Testi",
+                        "• WireGuard (ChaCha20-256) + Double VPN (Multi-Hop)\n• Kill Switch & Always-On VPN tam tünel koruması\n• DNS Tehdit & Reklam Koruması (AdGuard / Quad9)\n• Oyun Modu (Split Tunneling) ve Dahili Hız Testi",
                         color = Color(0xFFE4E4E7),
                         fontSize = 12.sp
                     )
