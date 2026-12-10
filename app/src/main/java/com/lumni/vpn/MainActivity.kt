@@ -174,7 +174,7 @@ fun LumniIntraDarkApp(
                 Spacer(Modifier.height(1.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     androidx.compose.foundation.Image(
-                        painter = painterResource(id = R.mipmap.ic_launcher),
+                        painter = painterResource(id = R.drawable.ic_lumni_shield),
                         contentDescription = "Lumni VPN Logo",
                         modifier = Modifier
                             .size(104.dp)
