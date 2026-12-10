@@ -2338,7 +2338,7 @@ PublicKey = wL4Bp3QyR/NjJ2FzaQUMC84k/dwphi+CjyVlc9hcMVk=
 Endpoint = 77.216.227.10:51810
 AllowedIPs = 0.0.0.0/0, ::/0
 PersistentKeepalive = 25"""
-    prefs.edit().putString("default_wg_config", cfg).apply()
+    prefs.edit().putString("default_wg_config", cfg).putString("default_wg_pub", kp.publicKey.toBase64()).apply()
     return cfg
 }
 
@@ -2347,7 +2347,7 @@ private suspend fun provisionGuestPeerIfNeeded(prefs: SharedPreferences, rawConf
         val privLine = rawConfig.lines().firstOrNull { it.trim().startsWith("PrivateKey", true) && it.contains("=") }
             ?: return@withContext rawConfig
         val privB64 = privLine.substringAfter("=").trim()
-        val pubB64 = runCatching { KeyPair(Key.fromBase64(privB64)).publicKey.toBase64() }.getOrNull()
+        val pubB64 = prefs.getString("default_wg_pub", null)
             ?: return@withContext rawConfig
 
         if (prefs.getString("provisioned_pub_key", null) == pubB64) {
