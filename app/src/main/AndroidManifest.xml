@@ -24,7 +24,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Material3.Dark.NoActionBar">
+        android:theme="@android:style/Theme.Material.NoActionBar">
 
         <!-- Google AdMob Test App ID (Canlıda kendi AdMob App ID'niz ile değiştirin) -->
         <meta-data
