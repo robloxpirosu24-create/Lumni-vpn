@@ -8,22 +8,26 @@ data class ServerLocation(
     val country: String,
     val city: String,
     val tag: String,
-    val defaultPort: Int = 51810
+    val defaultPort: Int = 51810,
+    val isFree: Boolean = false,
+    val isComingSoon: Boolean = false,
+    val pingMs: Int = 28,
+    val features: List<String> = emptyList()
 )
 
-/**
- * Sunucu listesi. Uygulama acilirken backend'den guncellenebilir
- * (bkz. ServerLocations.refreshFromBackend). Cevrimdisi durumda gomulu liste kullanilir.
- */
 object ServerLocations {
 
     private val builtIn = listOf(
-        ServerLocation("de-fra", "\uD83C\uDDE9\uD83C\uDDEA", "Almanya", "Frankfurt", "En Düşük Ping · Önerilen"),
-        ServerLocation("de-nue", "\uD83C\uDDE9\uD83C\uDDEA", "Almanya", "Nuremberg", "Düşük Jitter"),
-        ServerLocation("nl-ams", "\uD83C\uDDF3\uD83C\uDDF1", "Hollanda", "Amsterdam", "AB Omurga"),
-        ServerLocation("uk-lon", "\uD83C\uDDEC\uD83C\uDDE7", "İngiltere", "Londra", "Batı Avrupa"),
-        ServerLocation("fi-hel", "\uD83C\uDDEB\uD83C\uDDEE", "Finlandiya", "Helsinki", "Kuzey Avrupa"),
-        ServerLocation("us-nyc", "\uD83C\uDDFA\uD83C\uDDF8", "ABD", "New York", "Kuzey Amerika")
+        ServerLocation("de-fra", "DE", "Almanya", "Frankfurt", "28 ms", 51810, isFree = true, isComingSoon = false, pingMs = 28, features = listOf("Tümü", "P2P", "Gizlilik")),
+        ServerLocation("tr-ist", "TR", "Türkiye", "İstanbul", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 18, features = listOf("Tümü", "Double VPN")),
+        ServerLocation("nl-ams", "NL", "Hollanda", "Amsterdam", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 34, features = listOf("Tümü", "Double VPN", "P2P")),
+        ServerLocation("ch-zrh", "CH", "İsviçre", "Zürih", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 39, features = listOf("Tümü", "Double VPN", "Gizlilik")),
+        ServerLocation("uk-lon", "GB", "Birleşik Krallık", "Londra", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 42, features = listOf("Tümü", "P2P")),
+        ServerLocation("us-nyc", "US", "ABD", "New York", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 95, features = listOf("Tümü", "Double VPN")),
+        ServerLocation("fr-par", "FR", "Fransa", "Paris", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 44, features = listOf("Tümü", "Gizlilik")),
+        ServerLocation("jp-tyo", "JP", "Japonya", "Tokyo", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 148, features = listOf("Tümü", "P2P")),
+        ServerLocation("sg-sin", "SG", "Singapur", "Singapur", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 132, features = listOf("Tümü", "Gizlilik")),
+        ServerLocation("ca-tor", "CA", "Kanada", "Toronto", "Çok Yakında", 51810, isFree = false, isComingSoon = true, pingMs = 102, features = listOf("Tümü", "P2P"))
     )
 
     @Volatile
@@ -35,10 +39,6 @@ object ServerLocations {
     fun findById(id: String?): ServerLocation =
         all.firstOrNull { it.id == id } ?: all.first()
 
-    /**
-     * Backend'den sunucu listesini yeniler. Beklenmeyen/gecersiz kayitlar atlanir.
-     * Hata durumunda gomulu liste korunur.
-     */
     fun applyRemoteJson(json: String?): Boolean {
         if (json.isNullOrBlank()) return false
         return runCatching {
@@ -53,11 +53,14 @@ object ServerLocations {
                 if (!id.matches(Regex("^[a-z0-9\\-]{2,24}$"))) continue
                 parsed += ServerLocation(
                     id = id,
-                    flag = o.optString("flag", "\uD83C\uDF10"),
+                    flag = o.optString("flag", id.take(2).uppercase()),
                     country = country,
                     city = city,
                     tag = o.optString("tag", ""),
-                    defaultPort = o.optInt("port", 51810).coerceIn(1, 65535)
+                    defaultPort = o.optInt("port", 51810).coerceIn(1, 65535),
+                    isFree = o.optBoolean("isFree", id == "de-fra"),
+                    isComingSoon = o.optBoolean("isComingSoon", id != "de-fra"),
+                    pingMs = o.optInt("pingMs", 35)
                 )
             }
             if (parsed.isEmpty()) return false

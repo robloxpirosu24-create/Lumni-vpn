@@ -3,6 +3,6 @@
     <foreground>
         <inset
             android:drawable="@drawable/ic_lumni_shield"
-            android:inset="22%" />
+            android:inset="10%" />
     </foreground>
 </adaptive-icon>

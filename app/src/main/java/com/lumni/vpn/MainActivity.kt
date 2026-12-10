@@ -1,5 +1,10 @@
 package com.lumni.vpn
 
+import com.wireguard.crypto.KeyPair
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.horizontalScroll
+import android.content.SharedPreferences
+import android.content.Context
 import android.Manifest
 import android.app.Activity
 import android.net.Uri
@@ -102,7 +107,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class LumniView { HOME, SERVERS, SETTINGS }
+private enum class LumniView { HOME, SERVERS, PROFILES, SETTINGS }
 
 /**
  * .conf icindeki Endpoint satirini (host, port) olarak ayirir.
@@ -171,7 +176,7 @@ fun LumniIntraDarkApp(
                 Spacer(Modifier.height(1.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     androidx.compose.foundation.Image(
-                        painter = painterResource(id = R.mipmap.ic_launcher),
+                        painter = painterResource(id = R.drawable.ic_lumni_shield),
                         contentDescription = "Lumni VPN Logo",
                         modifier = Modifier
                             .size(104.dp)
@@ -510,7 +515,11 @@ fun LumniIntraDarkApp(
     var isScanningPings by remember { mutableStateOf(false) }
 
     var activeConfigText by remember(selectedLocationId) {
-        mutableStateOf(prefs.getString("config_$selectedLocationId", SAMPLE_WG_CONFIG) ?: SAMPLE_WG_CONFIG)
+        mutableStateOf(
+            prefs.getString("config_$selectedLocationId", null)?.takeIf {
+                it.isNotBlank() && !it.contains("<") && !it.contains("ornek-sunucu")
+            } ?: getOrCreateDefaultConfig(prefs)
+        )
     }
 
     val detectedEndpoint = remember(activeConfigText) { extractEndpointHostPort(activeConfigText) }
@@ -773,37 +782,73 @@ fun LumniIntraDarkApp(
                 .fillMaxSize()
                 .background(Color(0xFF1D1D21))
         ) {
+            var selectedProfileName by remember {
+                mutableStateOf(prefs.getString("selected_profile", "Oyun (Düşük Ping)") ?: "Oyun (Düşük Ping)")
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .background(Color(0xFF16161B))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = if (currentView == LumniView.HOME) "" else "←",
-                    color = Color.White,
-                    fontSize = 22.sp,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.clickable {
-                        if (currentView == LumniView.HOME) {
-                            scope.launch { drawerState.open() }
-                        } else {
-                            currentView = LumniView.HOME
-                        }
+                        if (currentView != LumniView.HOME) currentView = LumniView.HOME
                     }
-                )
-                Text(
-                    text = when (currentView) {
-                        LumniView.HOME -> "Lumni"
-                        LumniView.SERVERS -> "Ülkeler ve Şehirler"
-                        LumniView.SETTINGS -> "Ayarlar ve Gizlilik"
-                    },
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                ) {
+                    if (currentView != LumniView.HOME) {
+                        Text("←", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_lumni_shield),
+                            contentDescription = "Lumni",
+                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                        )
+                    }
+                    Text(
+                        text = when (currentView) {
+                            LumniView.HOME -> "Lumni"
+                            LumniView.SERVERS -> "Ülkeler"
+                            LumniView.PROFILES -> "Profiller"
+                            LumniView.SETTINGS -> "Ayarlar"
+                        },
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        color = if (isConnected) Color(0xFF14532D) else Color(0xFF1E293B),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = if (isConnected) "VPN: Aktif" else "Net: Açık",
+                            color = if (isConnected) Color(0xFF4ADE80) else Color(0xFF38BDF8),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = Color(0xFF23232B),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable { context.startActivity(Intent(context, PlansActivity::class.java)) }
+                ) {
+                    Text(
+                        text = if (isFreeTier) "Ücretsiz" else "Pro",
+                        color = if (isFreeTier) Color(0xFFA1A1AA) else Color(0xFF38BDF8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
             }
 
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (currentView) {
                 LumniView.HOME -> IntraDarkHome(
                     isConnected = isConnected,
@@ -968,7 +1013,7 @@ fun LumniIntraDarkApp(
                                 bestLoc?.let { fastest ->
                                     selectedLocationId = fastest.id
                                     prefs.edit().putString("selected_location", fastest.id).apply()
-                                    val newConf = prefs.getString("config_${fastest.id}", SAMPLE_WG_CONFIG) ?: SAMPLE_WG_CONFIG
+                                    val newConf = prefs.getString("config_${fastest.id}", null)?.takeIf { !it.contains("<") } ?: getOrCreateDefaultConfig(prefs)
                                     activeConfigText = newConf
                                     statusError = "En hızlı sunucu seçildi: ${fastest.city} (${bestMs} ms)"
                                 }
@@ -984,7 +1029,7 @@ fun LumniIntraDarkApp(
                         val wasConnected = isConnected
                         selectedLocationId = loc.id
                         prefs.edit().putString("selected_location", loc.id).apply()
-                        val newConf = prefs.getString("config_${loc.id}", SAMPLE_WG_CONFIG) ?: SAMPLE_WG_CONFIG
+                        val newConf = prefs.getString("config_${loc.id}", null)?.takeIf { !it.contains("<") } ?: getOrCreateDefaultConfig(prefs)
                         activeConfigText = newConf
                         statusError = null
                         lastStats = null
@@ -1005,6 +1050,20 @@ fun LumniIntraDarkApp(
                     }
                 )
 
+                LumniView.PROFILES -> IntraProfilesView(
+                    selectedProfileName = selectedProfileName,
+                    onSelectProfile = { profileName, mtuVal, dnsProf, gameOn ->
+                        selectedProfileName = profileName
+                        prefs.edit().putString("selected_profile", profileName).apply()
+                        selectedMtu = mtuVal
+                        prefs.edit().putInt("vpn_mtu", mtuVal).apply()
+                        dnsProfile = dnsProf
+                        prefs.edit().putString("dns_profile", dnsProf.id).apply()
+                        gameMode = gameOn
+                        prefs.edit().putBoolean("game_mode", gameOn).apply()
+                        currentView = LumniView.HOME
+                    }
+                )
                 LumniView.SETTINGS -> IntraSettingsView(
                     selectedLocation = selectedLocation,
                     detectedEndpoint = detectedEndpoint,
@@ -1117,6 +1176,40 @@ fun LumniIntraDarkApp(
                         prefs.edit().putString("config_$selectedLocationId", updated).apply()
                     }
                 )
+            }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF16161B))
+                    .border(1.dp, Color(0xFF272730))
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    LumniView.HOME to "Giriş",
+                    LumniView.SERVERS to "Ülkeler",
+                    LumniView.PROFILES to "Profiller",
+                    LumniView.SETTINGS to "Ayarlar"
+                ).forEach { (tab, label) ->
+                    val active = currentView == tab
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) Color(0xFF272B42) else Color.Transparent)
+                            .clickable { currentView = tab }
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color(0xFF8C9EFF) else Color(0xFFA1A1AA),
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
     }
@@ -1238,19 +1331,13 @@ fun LumniIntraDarkApp(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Ne İçin Kullanılmalı?", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "• Halka açık Wi-Fi ağlarında verilerinizi şifrelemek
-• Çevrimiçi gizlilik ve IP koruması sağlamak
-• Oyun ve günlük trafikte güvenli WireGuard tüneli kurmak
-• Yalnızca yasal ve etik amaçlarla kullanmak",
+                        "• Halka açık Wi-Fi ağlarında verilerinizi şifrelemek\n• Çevrimiçi gizlilik ve IP koruması sağlamak\n• Oyun ve günlük trafikte güvenli WireGuard tüneli kurmak\n• Yalnızca yasal ve etik amaçlarla kullanmak",
                         color = Color(0xFFE4E4E7),
                         fontSize = 12.sp
                     )
                     Text("Temel Özellikler", color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(
-                        "• WireGuard (ChaCha20-256) + Double VPN (Multi-Hop)
-• Kill Switch & Always-On VPN tam tünel koruması
-• DNS Tehdit & Reklam Koruması (AdGuard / Quad9)
-• Oyun Modu (Split Tunneling) ve Dahili Hız Testi",
+                        "• WireGuard (ChaCha20-256) + Double VPN (Multi-Hop)\n• Kill Switch & Always-On VPN tam tünel koruması\n• DNS Tehdit & Reklam Koruması (AdGuard / Quad9)\n• Oyun Modu (Split Tunneling) ve Dahili Hız Testi",
                         color = Color(0xFFE4E4E7),
                         fontSize = 12.sp
                     )
@@ -1356,7 +1443,7 @@ private fun IntraDarkHome(
     onToggleSwitch: (Boolean) -> Unit
 ) {
     val accentColor by animateColorAsState(
-        targetValue = if (isConnected) Color(0xFF536DFE) else Color(0xFFE9407A),
+        targetValue = if (isConnected) Color(0xFF22C55E) else Color(0xFFE9407A),
         label = "accentColor"
     )
 
@@ -1647,9 +1734,151 @@ private fun IntraServersView(
     isLocationReady: (String) -> Boolean,
     onSelectLocation: (ServerLocation) -> Unit
 ) {
-    val entryLoc = ServerLocations.findById(selectedLocationId)
-    val exitLoc = ServerLocations.findById(exitLocationId)
+    val context = LocalContext.current
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("Tümü") }
+    var comingSoonNotice by remember { mutableStateOf<String?>(null) }
 
+    val filtered = ServerLocations.all.filter { loc ->
+        val matchesSearch = searchQuery.isBlank() ||
+            loc.country.contains(searchQuery, ignoreCase = true) ||
+            loc.city.contains(searchQuery, ignoreCase = true)
+        val matchesFilter = selectedFilter == "Tümü" || loc.features.contains(selectedFilter)
+        matchesSearch && matchesFilter
+    }
+    val freeList = filtered.filter { it.isFree }
+    val proList = filtered.filter { !it.isFree }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Ülke veya şehir ara...", color = Color(0xFF71717A), fontSize = 13.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        )
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Tümü", "Double VPN", "P2P", "Gizlilik").forEach { chip ->
+                FilterChip(
+                    selected = selectedFilter == chip,
+                    onClick = { selectedFilter = chip },
+                    label = { Text(chip, fontSize = 12.sp) }
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF1E2235), RoundedCornerShape(14.dp))
+                .border(1.dp, Color(0xFF3B4268), RoundedCornerShape(14.dp))
+                .clickable { context.startActivity(Intent(context, PlansActivity::class.java)) }
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Lumni Pro ile tüm ülkelere erişin", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Öncelikli hatlar ve reklamsız tam hız.", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+            }
+            Text("Planlar →", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        if (comingSoonNotice != null) {
+            Surface(color = Color(0xFF272730), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = comingSoonNotice!!,
+                    color = Color(0xFF38BDF8),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (freeList.isNotEmpty()) {
+            Text("ÜCRETSİZ ÜLKELER (${freeList.size})", color = Color(0xFFA1A1AA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            freeList.forEach { loc ->
+                val selected = loc.id == selectedLocationId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (selected) Color(0xFF1B2E25) else Color(0xFF25252B), RoundedCornerShape(12.dp))
+                        .border(1.dp, if (selected) Color(0xFF22C55E) else Color(0xFF32323A), RoundedCornerShape(12.dp))
+                        .clickable { onSelectLocation(loc) }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(color = Color(0xFF1F2937), shape = RoundedCornerShape(8.dp)) {
+                            Text(loc.flag, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                        }
+                        Column {
+                            Text(loc.country, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${loc.city} · ${serverPings[loc.id] ?: loc.pingMs} ms", color = Color(0xFF4ADE80), fontSize = 12.sp)
+                        }
+                    }
+                    Surface(color = Color(0xFF14532D), shape = RoundedCornerShape(999.dp)) {
+                        Text("Ücretsiz", color = Color(0xFF4ADE80), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
+            }
+        }
+
+        if (proList.isNotEmpty()) {
+            Text("PRO ÜLKELERİ (${proList.size})", color = Color(0xFFA1A1AA), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            proList.forEach { loc ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF222228), RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0xFF2E2E36), RoundedCornerShape(12.dp))
+                        .clickable { comingSoonNotice = "${loc.country} (${loc.city}) sunucusu çok yakında aktif olacak." }
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(color = Color(0xFF1F2937), shape = RoundedCornerShape(8.dp)) {
+                            Text(loc.flag, color = Color(0xFFA1A1AA), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                        }
+                        Column {
+                            Text(loc.country, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(loc.city, color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                        }
+                    }
+                    Surface(color = Color(0xFF2B2B35), shape = RoundedCornerShape(999.dp)) {
+                        Text("Çok Yakında", color = Color(0xFFA1A1AA), fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntraProfilesView(
+    selectedProfileName: String,
+    onSelectProfile: (String, Int, DnsProfile, Boolean) -> Unit
+) {
+    val profiles = listOf(
+        Triple("Oyun (Düşük Ping)", "En hızlı WireGuard sunucusu · MTU 1280", Triple(1280, DnsProfile.CLOUDFLARE, true)),
+        Triple("Yayın Akışı", "Yüksek bant genişliği optimizasyonu · MTU 1420", Triple(1420, DnsProfile.CLOUDFLARE, false)),
+        Triple("Sansürü Açma", "En hızlı dış konum · 443/UDP uyumlu", Triple(1280, DnsProfile.ADGUARD, false)),
+        Triple("En Yüksek Güvenlik", "AdGuard + Quad9 DNS Kalkanı", Triple(1280, DnsProfile.QUAD9, false)),
+        Triple("İş / Geliştirici", "Kararlı tünel · Split Tunneling", Triple(1380, DnsProfile.CLOUDFLARE, true))
+    )
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1657,99 +1886,24 @@ private fun IntraServersView(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Ping Tabanlı En Hızlı Sunucu Seçimi
-        Button(
-            onClick = onAutoSelectFastest,
-            enabled = !isScanningPings,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF536DFE))
-        ) {
-            Text(
-                text = if (isScanningPings) "Sunucular Ölçülüyor..." else " En Hızlı Sunucuyu Bul ve Seç",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        // Double VPN (Multi-Hop) Kartı
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF25252B), RoundedCornerShape(12.dp))
-                .border(1.dp, if (doubleVpnEnabled) Color(0xFF536DFE) else Color(0xFF32323A), RoundedCornerShape(12.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(" Double VPN (Multi-Hop)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Trafiği iki farklı sunucu üzerinden çift şifreler", color = Color(0xFFA1A1AA), fontSize = 11.sp)
-                }
-                Switch(checked = doubleVpnEnabled, onCheckedChange = onToggleDoubleVpn)
-            }
-            if (doubleVpnEnabled) {
-                Text(
-                    "Rota: Cihaz -> ${entryLoc.flag} ${entryLoc.city} -> ${exitLoc.flag} ${exitLoc.city}",
-                    color = Color(0xFF93C5FD),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Text("Çıkış Sunucusu (Exit):", color = Color(0xFFA1A1AA), fontSize = 11.sp)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ServerLocations.all.filter { it.id != selectedLocationId }.forEach { loc ->
-                        FilterChip(
-                            selected = loc.id == exitLocationId,
-                            onClick = { onSelectExitLocation(loc) },
-                            label = { Text("${loc.flag} ${loc.city}", fontSize = 11.sp) }
-                        )
-                    }
-                }
-            }
-        }
-
-        ServerLocations.all.forEach { loc ->
-            val selected = loc.id == selectedLocationId
-            val ready = isLocationReady(loc.id)
+        Text("Tek dokunuşla bağlantı profili seçin (otomatik yapılandırılır):", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+        profiles.forEach { (title, desc, cfg) ->
+            val active = selectedProfileName == title
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (selected) Color(0xFF272B42) else Color(0xFF25252B), RoundedCornerShape(12.dp))
-                    .border(1.dp, if (selected) Color(0xFF536DFE) else Color(0xFF32323A), RoundedCornerShape(12.dp))
-                    .clickable { onSelectLocation(loc) }
+                    .background(if (active) Color(0xFF23273D) else Color(0xFF25252B), RoundedCornerShape(12.dp))
+                    .border(1.dp, if (active) Color(0xFF6D5DF6) else Color(0xFF32323A), RoundedCornerShape(12.dp))
+                    .clickable { onSelectProfile(title, cfg.first, cfg.second, cfg.third) }
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(loc.flag, fontSize = 24.sp)
-                    Column {
-                        Text("${loc.country} · ${loc.city}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = if (ready) "Profil Hazır · ${loc.tag}" else "Profil Eksik · Ayarlar'dan ekle",
-                            color = if (ready) Color(0xFF4ADE80) else Color(0xFFA1A1AA),
-                            fontSize = 12.sp
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(desc, color = Color(0xFFA1A1AA), fontSize = 12.sp)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    serverPings[loc.id]?.let { ms ->
-                        Text(
-                            "${ms} ms",
-                            color = if (ms < 50) Color(0xFF4ADE80) else Color(0xFFFBBF24),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    if (selected) Text("", color = Color(0xFF536DFE), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
+                Text(if (active) "Seçili" else "Seç →", color = if (active) Color(0xFF4ADE80) else Color(0xFF8C9EFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2143,15 +2297,23 @@ private fun AppPickerDialog(
     )
 }
 
-private const val SAMPLE_WG_CONFIG = """[Interface]
-PrivateKey = <SUNUCUDAN_ALINAN_PRIVATE_KEY>
+private fun getOrCreateDefaultConfig(prefs: SharedPreferences): String {
+    val existing = prefs.getString("default_wg_config", null)
+    if (!existing.isNullOrBlank() && !existing.contains("<") && !existing.contains("ornek-sunucu")) {
+        return existing
+    }
+    val kp = KeyPair()
+    val cfg = """[Interface]
+PrivateKey = ${kp.privateKey.toBase64()}
 Address = 10.66.0.2/32
 DNS = 1.1.1.1, 1.0.0.1
 MTU = 1280
 
 [Peer]
 PublicKey = wL4Bp3QyR/NjJ2FzaQUMC84k/dwphi+CjyVlc9hcMVk=
-PresharedKey = <PRESHARED_KEY>
-Endpoint = vpn.ornek-sunucu.com:51810
+Endpoint = 77.216.227.10:51810
 AllowedIPs = 0.0.0.0/0, ::/0
 PersistentKeepalive = 25"""
+    prefs.edit().putString("default_wg_config", cfg).apply()
+    return cfg
+}
